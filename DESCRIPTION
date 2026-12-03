@@ -1,0 +1,44 @@
+Package: NicheCorr
+Type: Package
+Title: Niche-Dependent Gene Co-Expression in Spatial Transcriptomics
+Version: 0.1.0
+Authors@R: c(
+    person("Shuyi", "Yang", email = "shuyi@email.sc.edu", role = c("aut", "cre"),
+           comment = c(ORCID = "0009-0004-1604-8874")),
+    person("Yen-Yi", "Ho", role = "aut", comment = c(ORCID = "0000-0002-3224-3184")),
+    person("Daping", "Fan", role = "aut"))
+Description: Models gene-gene co-expression as a smooth function of a cell's
+    spatial microenvironment. Counts follow a Gaussian copula with negative
+    binomial margins; the copula correlation and the marginal means are
+    penalized-spline functions of a cell-level covariate such as the effective
+    niche composition or the kernel-weighted expression of a third gene in
+    neighboring cells. Provides effective-niche construction and bandwidth
+    selection, Moran eigenvector map (MEM) adjustment, single- and multi-group
+    tests, a closed-form score-test screen for genome-wide analysis, a binned
+    permutation test, simulation tools, co-expression networks and
+    ligand-receptor prioritization.
+License: GPL (>= 3)
+Encoding: UTF-8
+Depends: R (>= 4.1.0)
+Imports:
+    Rcpp (>= 1.0.0),
+    mgcv,
+    Matrix,
+    stats,
+    utils,
+    ggplot2,
+    parallel
+LinkingTo: Rcpp
+Suggests:
+    GJRM (>= 0.2-6),
+    RSpectra,
+    RANN,
+    igraph,
+    testthat (>= 3.0.0),
+    knitr,
+    rmarkdown
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+URL: https://github.com/YenYiHo-Lab/NicheCorr
+BugReports: https://github.com/YenYiHo-Lab/NicheCorr/issues
+RoxygenNote: 7.3.1

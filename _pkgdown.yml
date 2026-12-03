@@ -1,0 +1,36 @@
+url: ~
+template:
+  bootstrap: 5
+articles:
+- title: Basic analysis
+  contents:
+  - getting_started
+- title: Follow-up analyses
+  contents:
+  - multigroup
+  - thirdgene
+- title: Genome-wide analysis
+  contents:
+  - genome_wide
+- title: Model, parameters and simulations
+  contents:
+  - model
+  - parameter_selection
+  - simulations
+reference:
+- title: Covariates
+  contents: [nc_effective_niche, nc_select_bandwidth, nc_thirdgene, nc_filter_thirdgenes]
+- title: Spatial adjustment
+  contents: [nc_mem, nc_select_mem, plot_mem_maps]
+- title: Model fitting and inference
+  contents: [nc_fit, nc_fit_pairs, nc_adjust, nc_rho_curve, nc_group_divergence, ncj_control, ncj_cv]
+- title: Genome-wide screen
+  contents: [nc_screen, nc_screen_curve]
+- title: Networks and ligand-receptor analysis
+  contents: [nc_gene_stats, nc_network, nc_ligand_activity, nc_niche_lr, plot_network]
+- title: Comparator test
+  contents: [nc_binned_perm_test, nc_select_bins]
+- title: Simulation
+  contents: [nc_simulate_pair, nc_simulate_genes, nc_simulate_tissue, paper_functions]
+- title: Plots
+  contents: [plot_rho_curve, plot_rho_spatial, plot_volcano]

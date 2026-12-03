@@ -1,0 +1,80 @@
+---
+title: "Selecting tuning parameters: bandwidth, MEMs, basis size, bins"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Selecting tuning parameters: bandwidth, MEMs, basis size, bins}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6, fig.height = 4)
+```
+
+| Parameter | Function | Manuscript choice | Rule |
+|---|---|---|---|
+| Kernel bandwidth $\sigma$ | `nc_select_bandwidth()` | per dataset | smallest $\sigma$ with cosine distance to the widest $\sigma$ < 0.1; check covariate densities |
+| Number of MEMs | `nc_mem()`, `nc_select_mem()`, `plot_mem_maps()` | 3 (liver), 1 (pancreas) | eigenvalue elbow, then keep only MEMs that map to broad-scale structure |
+| kNN graph for MEMs | `nc_mem(k = )` | 6 | symmetric kNN, binary weights |
+| Spline basis | `nc_fit(k = , bs = )` | $k = 8$, thin plate | large enough for the curve's wiggliness; the penalty does the smoothing |
+| Smoothing parameters | automatic (GJRM engine), GCV (screen), `ncj_cv()` (native engine) | automatic | |
+| GJRM inflation factor | `nc_fit(infl_fac = )` | 1, raised on non-convergence | tried in turn until the fit converges |
+| Bins for the permutation comparator | `nc_select_bins()` | $L = 30$ | Type I error $\le\alpha$, then maximum average power |
+
+```{r load}
+library(NicheCorr)
+sim <- nc_simulate_tissue(2000, seed = 1)
+cells <- sim$cells
+tumor <- cells$cell_type == "tumor"
+```
+
+## Kernel bandwidth
+
+```{r bw}
+bw <- nc_select_bandwidth(cells[, 1:2], cells$cell_type, sigmas = 2^(-2:3), index = tumor)
+bw
+```
+
+Inspect the distribution of the covariate at each bandwidth: too small a
+bandwidth leaves most cells with an empty niche (a spike at the minimum); too
+large a bandwidth flattens real heterogeneity.
+
+```{r bwdens}
+dens <- do.call(rbind, lapply(names(bw$niche), function(s)
+  data.frame(sigma = s, value = bw$niche[[s]][, "T cell"])))
+library(ggplot2)
+ggplot(dens, aes(value, colour = sigma)) + geom_density() + theme_bw() +
+  labs(x = "Unstandardized T-cell niche")
+```
+
+## Moran's eigenvector maps
+
+```{r mem}
+mem <- nc_mem(cells[tumor, 1:2], k = 6, n_mem = 20)
+plot(nc_select_mem(mem))
+```
+
+The elbow is a starting point. Map each candidate (`plot_mem_maps()`) and
+keep those that describe tissue-scale gradients; the niche itself varies at
+the scale of $\sigma$, so MEMs at that scale or finer would absorb the signal
+of interest. Use the same MEM set for every gene pair of an analysis.
+
+## Basis size and convergence
+
+`k` is an upper bound on flexibility; the penalty chooses the effective
+degrees of freedom (reported as `df` for the GJRM engine). If `df` is close to
+`k - 1` for many pairs, increase `k`. If GJRM fails to converge, `nc_fit()`
+retries with larger `infl_fac` values; check `fit$converged` and
+`fit$infl_fac`.
+
+## Bins for the binned permutation test
+
+The binned Pearson permutation test is a model-free comparator. Its number of
+bins is calibrated by simulation (this takes a while; the manuscript used 500
+replicates per setting):
+
+```{r bins, eval = FALSE}
+cal <- nc_select_bins(L_grid = seq(5, 50, 5), lambdas = c(0.2, 0.4, 0.6, 0.8),
+                      n_rep = 500, n = 5000, B = 999, cores = 8)
+cal$L
+```

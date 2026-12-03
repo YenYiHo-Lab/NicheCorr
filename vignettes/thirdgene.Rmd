@@ -1,0 +1,61 @@
+---
+title: "Third-gene modulation: linking co-expression to niche-cell genes"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Third-gene modulation: linking co-expression to niche-cell genes}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6, fig.height = 4)
+has_gjrm <- requireNamespace("GJRM", quietly = TRUE)
+```
+
+Instead of the abundance of a niche cell type, the covariate can be the local
+expression of a candidate mediator gene $g_3$ (a ligand or cytokine) in
+neighboring cells of type $t$:
+
+$$\bar Y_{i,g_3} = \frac{\sum_{i':T_{i'}=t} K_\sigma(d_{i,i'})Y_{i',g_3}}
+{\sum_{i':T_{i'}=t} K_\sigma(d_{i,i'})}.$$
+
+The model is unchanged; only $x_i$ differs. This asks whether the
+co-expression of $(g_1, g_2)$ in index cells tracks $g_3$ in nearby niche
+cells.
+
+```{r covariate}
+library(NicheCorr)
+sim <- nc_simulate_tissue(2500, seed = 3)
+cells <- sim$cells
+tumor <- cells$cell_type == "tumor"
+set.seed(4)
+fib_expr <- matrix(rpois(nrow(cells) * 3, lambda = c(0.2, 1, 3)), ncol = 3, byrow = TRUE,
+                   dimnames = list(rownames(cells), c("GATM", "AMY2A", "CFB")))
+Ybar <- nc_thirdgene(cells[, c("x", "y")], cells$cell_type, fib_expr,
+                     niche_type = "fibroblast", sigma = 1, index = tumor)
+summary(Ybar)
+```
+
+Keep candidate genes expressed around enough index cells (manuscript: niche
+value above 0.1 for at least 10% of the cells of every group):
+
+```{r filter}
+keep <- nc_filter_thirdgenes(Ybar, threshold = 0.1, min_frac = 0.1)
+keep
+```
+
+Then fit each pair against each retained third gene (here one simulated
+example with a truly modulated correlation):
+
+```{r fit, eval = has_gjrm}
+x3 <- Ybar[, "GATM"]
+s <- nc_simulate_pair(x = x3, shape = function(z) 0.5 - 0.6 * plogis(4 * (z - median(z))),
+                      mean = "constant", mu_constant = 5, phi = c(0.5, 0.5), seed = 5)
+fit <- nc_fit(s$y1, s$y2, x3, genes = c("CFB", "FSTL3"))
+fit
+plot_rho_curve(fit, xlab = "GATM niche expression (fibroblasts)")
+```
+
+For a screen over many triplets, loop over third genes and call
+`nc_fit_pairs(counts, pairs, x = Ybar[, g3], group = ...)`, adding a `g3`
+column to each table before combining them and calling `nc_adjust()`.

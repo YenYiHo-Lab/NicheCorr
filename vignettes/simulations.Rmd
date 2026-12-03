@@ -1,0 +1,82 @@
+---
+title: "Reproducing the simulation studies"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Reproducing the simulation studies}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6, fig.height = 4)
+```
+
+All simulations draw counts from a Gaussian copula with NB margins
+(`nc_simulate_pair()`, `nc_simulate_genes()`). The manuscript's mean and
+correlation functions are fifth-degree polynomial fits to the APOE-S100A6 pair
+in the CosMx liver data and are available as `nc_mu_paper()` and
+`nc_rho_paper()`.
+
+```{r functions}
+library(NicheCorr)
+x <- seq(-0.63, 4.2, length.out = 500)
+matplot(x, sapply(c(0, 0.3, 0.6, 0.9, 1.3), function(l) nc_rho_paper(x, l)), type = "l",
+        lty = 1, ylab = expression(rho(E[t])), xlab = expression(E[t]))
+```
+
+The full studies take hours to days on one core; the code below is written
+for a cluster (one replicate per job) and is not run here.
+
+## Estimation accuracy (bias, RMSE)
+
+```{r accuracy, eval = FALSE}
+R <- 1000; n <- 15000
+one_rep <- function(r, frac) {
+  s <- nc_simulate_pair(n = n, shape = "paper", lambda = 1, mean = "paper",
+                        phi = c(1.26, 1.94), seed = r)
+  keep <- sort(sample(n, frac * n))                 # subsample
+  f <- nc_fit(s$y1[keep], s$y2[keep], s$x[keep], null_model = FALSE)
+  data.frame(rep = r, x = s$x, truth = s$rho,
+             est = nc_rho_curve(f, x = s$x)$rho)
+}
+# bias = mean_x |mean_r(est) - truth|;  RMSE = mean_x sqrt(mean_r (est - truth)^2)
+```
+
+## Type I error with nonlinear means
+
+```{r type1, eval = FALSE}
+sg <- nc_simulate_genes(n = 5000, n_genes = 50, n_signal = 0, mean = "sine", phi = 0.9,
+                        seed = 1)                    # identity correlation, sine means
+res <- nc_fit_pairs(sg$counts, x = sg$x, cores = 16)
+qqplot(qunif(ppoints(nrow(res))), res$p.value); abline(0, 1)
+```
+
+## Power over the signal scale
+
+```{r power, eval = FALSE}
+lambdas <- seq(0, 1.3, length.out = 27)
+power <- sapply(lambdas, function(l) mean(sapply(1:1000, function(r) {
+  s <- nc_simulate_pair(n = 5000, shape = "paper", lambda = l, mean = "paper", seed = r)
+  nc_fit(s$y1, s$y2, s$x, null_model = FALSE)$test$p.value < 0.05
+})))
+```
+
+Set `mean = "constant", mu_constant = ...` for the constant-mean setting.
+
+## Precision-recall with 5% co-expressed pairs
+
+```{r pr, eval = FALSE}
+sg <- nc_simulate_genes(n = 5000, n_genes = 50, shape = "paper", lambda = 0.9, seed = 1)
+res <- merge(nc_fit_pairs(sg$counts, x = sg$x, cores = 16), sg$truth)
+o <- order(res$p.value)
+precision <- cumsum(res$signal[o]) / seq_along(o)
+recall <- cumsum(res$signal[o]) / sum(res$signal)
+```
+
+Note that `nc_simulate_genes()` places correlated pairs on disjoint genes so
+that every cell's latent correlation matrix is positive definite.
+
+## Comparators
+
+The binned Pearson permutation test is `nc_binned_perm_test()`. CS-CORE and
+scHOT are available from their own packages (`CSCORE`, `scHOT`).

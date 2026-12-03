@@ -1,0 +1,73 @@
+---
+title: "Genome-wide screening with the closed-form approximation"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Genome-wide screening with the closed-form approximation}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6, fig.height = 4)
+has_gjrm <- requireNamespace("GJRM", quietly = TRUE)
+```
+
+Fitting the full model takes seconds to minutes per pair, which is fine for
+hundreds of pairs but not for the $\sim 2\times 10^8$ pairs of a whole
+transcriptome. `nc_screen()` implements the first-order approximation of
+Supplementary S4:
+
+1. **Per gene, once**: fit the NB margin $\log\mu_{i,g} = o_i + \beta_{\mu,g} + s_{\mu,g}(x_i)$
+   and compute the generalized residual
+   $\tilde\zeta_{i,g} = \{\varphi(c^-_{i,g}) - \varphi(c^+_{i,g})\}/\Pr(Y_{i,g}=y_{i,g})$
+   and the retained information $I_{i,g} = E[\tilde\zeta_{i,g}^2]$.
+2. **Per pair**: with $u_i = \tilde\zeta_{i,g_1}\tilde\zeta_{i,g_2}$ and
+   $w_i = I_{i,g_1}I_{i,g_2}$, Mehler's expansion gives
+   $E[u_i\mid x_i] = \rho_i w_i + O(\rho_i^2)$. A score test with a sandwich
+   variance tests constant correlation ($\chi^2_P$), and a Demmler-Reinsch
+   rotation gives the penalized curve for every smoothing parameter in closed
+   form (GCV over 80 values).
+
+Each pair costs two passes over its cells in compiled code (about 0.15 ms for
+4,500 cells on one laptop core).
+
+```{r screen}
+library(NicheCorr)
+sg <- nc_simulate_genes(n = 3000, n_genes = 40, n_signal = 5, shape = "sine",
+                        amp = 0.5, mean = "paper", seed = 1)
+system.time(scr <- nc_screen(sg$counts, sg$x, k = 8))
+head(scr)
+```
+
+Use a library-size offset for real data:
+`nc_screen(counts, x, offset = log(rowSums(all_counts) / mean(rowSums(all_counts))))`.
+
+## Prioritize, then refit
+
+The approximation is for prioritization: it is first order in $\rho$,
+treats the gene-level fits as known, has no MEM terms or groups, and assumes
+independent cells. Prioritize pairs with BH-adjusted p < 0.05, rank them by
+the curve amplitude $A$ (between the 5th and 95th percentiles of $x$), and
+fit the full model, with MEMs and groups as needed, to the prioritized pairs.
+Report estimates and inference from the full fits.
+
+```{r refit, eval = has_gjrm}
+top <- subset(scr, p.adjust < 0.05)
+top <- top[order(-top$amplitude), ][seq_len(min(5, nrow(top))), ]
+full <- nc_fit_pairs(sg$counts, pairs = top[, c("gene1", "gene2")], x = sg$x)
+merge(full[, c("gene1", "gene2", "p.adjust", "delta_rho")], sg$truth)
+```
+
+Curves from the screen are available for any pair:
+
+```{r curve}
+cv <- nc_screen_curve(scr, scr$gene1[1], scr$gene2[1])
+plot(cv$x, cv$rho, type = "l", ylim = c(-1, 1), xlab = "x", ylab = "first-order rho")
+```
+
+## Scaling up
+
+`nc_screen()` processes pairs in blocks (`block`). For very large analyses,
+run the per-gene stage once and split the pair list across cluster jobs, each
+calling `nc_screen(counts, x, pairs = pairs_block)`, then combine the tables
+and recompute the BH adjustment over all pairs with `p.adjust(..., "BH")`.

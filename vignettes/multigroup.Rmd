@@ -1,0 +1,53 @@
+---
+title: "Comparing niche-dependent co-expression between cell subtypes"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Comparing niche-dependent co-expression between cell subtypes}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6, fig.height = 4)
+has_gjrm <- requireNamespace("GJRM", quietly = TRUE)
+```
+
+In the pancreatic cancer Xenium analysis we asked whether the way fibroblast
+proximity reshapes co-expression differs between tumor cells and CFTR^-^ tumor
+cells. NicheCorr answers this with group-specific deviation smooths:
+
+$$\operatorname{arctanh}\rho_i = \beta_\rho + \beta_{\rho,2}1(\gamma_i = 2) +
+s_{\rho,1}(x_i) + \xi_2(x_i)1(\gamma_i = 2) + \mathbf m_i^\top\psi_\rho ,$$
+
+and the same structure for both log means. The null hypothesis
+$\xi_2 \equiv 0$ says the two subtypes share one correlation trajectory
+(intercepts may differ).
+
+```{r sim}
+library(NicheCorr)
+set.seed(1)
+n <- 1500
+x <- sort(rexp(n) - 1)                                   # fibroblast niche
+group <- factor(sample(c("CFTR- tumor", "Tumor"), n, TRUE),
+                levels = c("CFTR- tumor", "Tumor"))      # first level = reference
+truth <- function(z) ifelse(group == "Tumor", 0.4 - 0.3 * tanh(z), -0.2 + 0.4 * tanh(z))
+s <- nc_simulate_pair(x = x, shape = truth, mean = "constant", mu_constant = 6,
+                      phi = c(0.5, 0.5), seed = 2)
+```
+
+```{r fit, eval = has_gjrm}
+fit <- nc_fit(s$y1, s$y2, x, group = group, genes = c("CFB", "FLNA"))
+fit
+fit$terms                    # chi-square test of each deviation smooth
+nc_group_divergence(fit)     # mean and max |rho_Tumor(x) - rho_CFTR-(x)|
+plot_rho_curve(fit, xlab = "Fibroblast effective niche")
+```
+
+`nc_group_divergence()` predicts both curves on 1,000 evenly spaced niche
+values spanning the observed range (the groups' niche distributions differ, so
+a common grid is needed) and reports the average and maximum absolute
+difference. With more than two groups each non-reference group gets its own
+deviation smooth and its own row.
+
+For many pairs, pass `group` to `nc_fit_pairs()`; the table then includes
+`mean_abs_diff` and `max_abs_diff`.

@@ -1,0 +1,145 @@
+---
+title: "Getting started: niche-dependent co-expression in one cell type"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting started: niche-dependent co-expression in one cell type}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6, fig.height = 4)
+has_gjrm <- requireNamespace("GJRM", quietly = TRUE)
+```
+
+This vignette walks through a complete NicheCorr analysis for one index cell
+type and one niche cell type, as in the CosMx liver analysis of the
+manuscript (tumor cells as index cells, T cells as niche cells). We use a small
+simulated tissue so every step runs in a few minutes; the same calls apply to
+real data.
+
+## Inputs
+
+NicheCorr needs, for the cells of the tissue section:
+
+* `coords`: a matrix of spatial coordinates (`x`, `y`);
+* `cell_type`: a cell-type label per cell;
+* `counts`: a cells x genes matrix of **raw** counts for the index cells.
+
+With a Seurat object these are typically
+`GetTissueCoordinates(obj)`, `obj$cellType` and
+`t(as.matrix(GetAssayData(obj, layer = "counts")))`.
+
+```{r data}
+library(NicheCorr)
+sim <- nc_simulate_tissue(2000, seed = 1)
+cells <- sim$cells
+table(cells$cell_type)
+tumor <- cells$cell_type == "tumor"
+```
+
+## Step 1. Choose the kernel bandwidth
+
+The effective niche of a cell is a Gaussian-kernel weighted count of each cell
+type around it. The bandwidth `sigma` sets the spatial scale. We compute the
+niche at several bandwidths and keep the smallest one whose cosine distance to
+the widest bandwidth is below 0.1, i.e. where the spatial pattern has
+stabilized.
+
+```{r bandwidth}
+bw <- nc_select_bandwidth(cells[, c("x", "y")], cells$cell_type,
+                          sigmas = c(0.25, 0.5, 1, 2, 4, 8), index = tumor)
+bw
+plot(bw)
+```
+
+## Step 2. Compute the effective niche
+
+```{r niche}
+E <- nc_effective_niche(cells[, c("x", "y")], cells$cell_type,
+                        sigma = bw$sigma, index = tumor)
+head(E)
+x <- E[, "T cell"]          # T-cell niche of each tumor cell (standardized)
+```
+
+If you already ran Niche-DE, its effective niche matrices
+(`NDE_obj@effective_niche[["<sigma>"]]`) can be used directly.
+
+## Step 3. Spatial adjustment with Moran's eigenvector maps
+
+Neighboring cells share overlapping niches, so their niche values are
+spatially autocorrelated by construction. The leading MEMs capture broad-scale
+spatial structure and enter the model as linear covariates.
+
+```{r mem}
+mem <- nc_mem(cells[tumor, c("x", "y")], k = 6, n_mem = 20)
+choice <- nc_select_mem(mem)
+choice
+plot_mem_maps(mem, cells[tumor, c("x", "y")], which = 1:6)
+```
+
+Check the maps: retained MEMs should look like broad gradients, not local
+patches. Here we keep the first two.
+
+## Step 4. Fit one gene pair
+
+For illustration we simulate a pair whose correlation in tumor cells decreases
+as the T-cell niche increases, with means that also change with the niche.
+
+```{r pair}
+s <- nc_simulate_pair(x = x, shape = function(z) 0.6 * tanh(-z),
+                      mean = list(function(z) exp(1.5 + 0.3 * z),
+                                  function(z) exp(1 - 0.2 * z)),
+                      phi = c(0.5, 0.8), seed = 2)
+counts <- cbind(HSPB1 = s$y1, SELENOP = s$y2)
+```
+
+```{r fit, eval = has_gjrm}
+fit <- nc_fit(counts[, "HSPB1"], counts[, "SELENOP"], x, mem = mem[, 1:2],
+              genes = c("HSPB1", "SELENOP"))
+fit
+plot_rho_curve(fit, xlab = "T-cell effective niche")
+plot_rho_spatial(fit, cells[tumor, c("x", "y")],
+                 niche_coords = cells[cells$cell_type == "T cell", c("x", "y")])
+```
+
+The test compares a model in which the correlation varies smoothly with the
+niche against one in which it is constant; `delta AIC` is
+AIC(null) - AIC(full).
+
+## Step 5. Many pairs, networks and ligand-receptor analysis
+
+`nc_fit_pairs()` loops over pairs (in parallel with `cores`) and adjusts
+p-values by Benjamini-Hochberg. On a cluster, split the pair list into array
+jobs, `rbind` the tables and call `nc_adjust()`.
+
+```{r pairs, eval = has_gjrm}
+sg <- nc_simulate_genes(n = length(x), x = x, n_genes = 6, n_signal = 2,
+                        shape = "sine", amp = 0.6, mean = "constant", seed = 3)
+res <- nc_fit_pairs(sg$counts, x = x, mem = mem[, 1:2])
+res[, c("gene1", "gene2", "statistic", "df", "p.adjust", "delta_aic", "delta_rho")]
+plot_volcano(res)
+```
+
+Significant pairs form a co-expression network, and summing each gene's
+chi-square statistics over its significant pairs gives gene-level statistics
+for ligand-receptor prioritization:
+
+```{r network, eval = has_gjrm}
+net <- nc_network(res)
+gs <- nc_gene_stats(res)
+gs
+```
+
+With a NicheNet ligand-target matrix (`ligand_target_matrix`) and
+ligand-receptor list, rank ligands by the co-expression signal of their
+targets:
+
+```{r lr, eval = FALSE}
+ligand_target_matrix <- readRDS("ligand_target_matrix_nsga2r_final.rds")
+nc_ligand_activity(gs, ligand_target_matrix, genes = colnames(counts), K = 5)
+# Full Niche-LR with expression filters, using a Niche-DE object:
+nc_niche_lr(NDE_obj, ligand_cell = "T cells", receptor_cell = "tumor",
+            ligand_target_matrix = ligand_target_matrix,
+            lr_mat = lr_network, gene_stats = gs, K = 5, M = 15)
+```
