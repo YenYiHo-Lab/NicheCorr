@@ -7,14 +7,40 @@
 
 **NicheCorr: Identifying Niche-Specific Differential Gene Co-Expression in Spatial Transcriptomics**
 
-This repository contains the `NicheCorr` R package, which implements the
-NicheCorr framework for studying how a cell's spatial microenvironment
-reshapes gene-gene co-expression inside it. Given spatially resolved,
-single-cell expression data, NicheCorr models the correlation between two
-genes in an index cell type (for example tumor cells) as a smooth function of
-the cell's niche (for example the local abundance of T cells or fibroblasts,
-or the local expression of a ligand in neighboring cells), while accounting
-for how the genes' mean expression changes with the same niche.
+This repository contains the `NicheCorr` R package.
+
+## What question does NicheCorr answer?
+
+Cells are shaped by their neighbors. A tumor cell surrounded by T cells may run
+different gene programs from a tumor cell with no T cells nearby. These changes
+do not always appear as a gene going up or down; often two genes that rise and fall together **become more or less coordinated**. Methods that only
+compare average expression miss this.
+
+NicheCorr asks: **within one cell type, does the co-expression of two genes
+change depending on which cells are nearby?**
+
+**Example.** For every tumor cell, NicheCorr measures the local abundance of
+T cells in its neighborhood (its *niche*), giving more weight to T cells that
+are closer. It then estimates how the correlation between two genes in tumor
+cells changes as T-cell abundance increases or decreases. 
+
+## What NicheCorr can do
+
+- **Correlation along the niche.** For any gene pair, estimate a smooth curve of
+  their correlation against the niche and test whether it changes. The niche can
+  be the local abundance of a neighboring cell type (e.g. T cells, fibroblasts)
+  or the local expression of a gene in neighboring cells.
+- **Co-expression, not just expression level.** NicheCorr models each gene's
+  average expression along the niche at the same time, so two genes that both
+  simply rise near T cells are not mistaken for a change in co-expression.
+- **Compare subgroups in one model.** Fit several subtypes of the same cell type
+  together and test whether their niche responses differ. 
+- **Link changes to signaling.** Genes whose co-expression shifts most are scored
+  against ligand–target networks to suggest which ligands from the
+  neighboring cells may drive the changes.
+- **Scale to the whole transcriptome.** A fast approximation prioritizes gene pairs
+  in larger gene panels, and the full model is then fitted to the most promising
+  ones.
 
 > Yang S, Ho Y-Y, Fan D. NicheCorr: Identifying Niche-Specific Differential
 > Gene Co-Expression in Spatial Transcriptomics. *Manuscript in preparation.*
@@ -25,7 +51,6 @@ for how the genes' mean expression changes with the same niche.
 # install.packages("devtools")
 devtools::install_github("YenYiHo-Lab/NicheCorr", build_vignettes = TRUE)
 
-# Recommended: the GJRM estimation engine used for the manuscript's analyses
 install.packages("GJRM")
 # Optional: fast neighbour search and sparse eigen-decomposition for large tissues,
 # and network plotting
@@ -41,7 +66,7 @@ Windows, Xcode command-line tools on macOS). It has been tested with R 4.3.
 <summary><b>Background</b></summary>
 
 Most spatial methods ask whether the *mean* expression of a gene changes
-across tissue regions or niches (e.g. Niche-DE). Cell-cell signaling can also
+across tissue regions or niches. Cell-cell signaling can also
 change how genes *co-vary* inside a cell without changing their average
 levels. Existing co-expression methods either estimate one global network,
 test for correlation differences between predefined regions, or ignore space.
@@ -113,14 +138,12 @@ co-expression networks and ranked ligand-receptor pairs.
 
 ### Two estimation engines
 
-`nc_fit(engine = "gjrm")` (default) uses the GJRM package (Marra and Radice)
-for penalized-likelihood estimation, with automatic smoothing-parameter
-selection and chi-square tests of smooth terms; this is the routine used for
-the analyses in the manuscript. `nc_fit(engine = "native")` uses NicheCorr's
-own C++ implementation of the joint penalized likelihood with exact discrete
-rectangle probabilities and a parametric-bootstrap test. The genome-wide
+`nc_fit(engine = "native")` uses NicheCorr's
+own implementation of the joint penalized likelihood. The genome-wide
 screen (`nc_screen()`) is NicheCorr's own closed-form method and does not use
 either. See `vignette("model", package = "NicheCorr")`.
+
+`nc_fit(engine = "gjrm")` fits with GJRM (Marra and Radice).
 
 ## Learning to use NicheCorr
 
@@ -172,40 +195,3 @@ plot_rho_curve(fit)
 res <- nc_fit_pairs(counts, x = E[, "T cells"], mem = mem[, 1:3], cores = 8)
 subset(res, p.adjust < 0.05)
 ```
-
-## FAQ
-
-**Which engine should I use?** Use the default (`"gjrm"`) for inference on
-up to thousands of pairs, `nc_screen()` to prioritize pairs among very many,
-and `"native"` when you want the exact discrete likelihood without GJRM or a
-bootstrap test that does not rely on the chi-square approximation.
-
-**Raw or normalized counts?** Raw counts. For the screen, pass library-size
-differences as `offset`.
-
-**Can I use the Niche-DE effective niche?** Yes. Any numeric covariate per
-index cell can be passed as `x`, including a column of
-`NDE_obj@effective_niche[["<sigma>"]]`.
-
-**How many MEMs?** Start from the eigenvalue elbow (`nc_select_mem()`), map
-the candidates (`plot_mem_maps()`) and keep those describing tissue-scale
-structure. Use the same set for all pairs of an analysis.
-
-**My GJRM fit did not converge.** `nc_fit()` retries with larger
-`infl_fac` values; inspect `fit$converged` and `fit$infl_fac`, and consider a
-smaller `k`.
-
-## References
-
-Yang S, Ho Y-Y, Fan D. NicheCorr: Identifying Niche-Specific Differential Gene
-Co-Expression in Spatial Transcriptomics. *Manuscript in preparation.*
-
-Marra G, Radice R. GJRM: Generalised Joint Regression Modelling. R package,
-https://CRAN.R-project.org/package=GJRM.
-
-Mason K, et al. Niche-DE: niche-differential gene expression analysis in
-spatial transcriptomics data identifies context-dependent cell-cell
-interactions. *Genome Biology* 25, 14 (2024).
-
-Browaeys R, Saelens W, Saeys Y. NicheNet: modeling intercellular communication
-by linking ligands to target genes. *Nature Methods* 17, 159-162 (2020).
