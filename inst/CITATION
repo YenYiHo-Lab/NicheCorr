@@ -1,8 +1,0 @@
-bibentry(
-  bibtype = "Article",
-  title = "NicheCorr: Identifying Niche-Specific Differential Gene Co-Expression in Spatial Transcriptomics",
-  author = c(person("Shuyi", "Yang"), person("Yen-Yi", "Ho"), person("Daping", "Fan")),
-  journal = "Manuscript in preparation",
-  year = "2026",
-  textVersion = "Yang S, Ho Y-Y, Fan D (2026). NicheCorr: Identifying Niche-Specific Differential Gene Co-Expression in Spatial Transcriptomics. Manuscript in preparation."
-)
