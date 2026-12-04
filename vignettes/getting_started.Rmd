@@ -62,9 +62,6 @@ head(E)
 x <- E[, "T cell"]          # T-cell niche of each tumor cell (standardized)
 ```
 
-If you already ran Niche-DE, its effective niche matrices
-(`NDE_obj@effective_niche[["<sigma>"]]`) can be used directly.
-
 ## Step 3. Spatial adjustment with Moran's eigenvector maps
 
 Neighboring cells share overlapping niches, so their niche values are
