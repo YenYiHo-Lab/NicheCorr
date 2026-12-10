@@ -17,7 +17,7 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6, fig.height
 | Number of MEMs | `nc_mem()`, `nc_select_mem()`, `plot_mem_maps()` | 3 (liver), 1 (pancreas) | eigenvalue elbow, then keep only MEMs that map to broad-scale structure |
 | kNN graph for MEMs | `nc_mem(k = )` | 6 | symmetric kNN, binary weights |
 | Spline basis | `nc_fit(k = , bs = )` | $k = 8$, thin plate | large enough for the curve's wiggliness; the penalty does the smoothing |
-| Smoothing parameters | automatic (GJRM engine), GCV (screen), `ncj_cv()` (native engine) | automatic | |
+| Smoothing parameters | automatic (GJRM), GCV (screen) | automatic | |
 | GJRM inflation factor | `nc_fit(infl_fac = )` | 1, raised on non-convergence | tried in turn until the fit converges |
 | Bins for the permutation comparator | `nc_select_bins()` | $L = 30$ | Type I error $\le\alpha$, then maximum average power |
 
@@ -62,7 +62,7 @@ of interest. Use the same MEM set for every gene pair of an analysis.
 ## Basis size and convergence
 
 `k` is an upper bound on flexibility; the penalty chooses the effective
-degrees of freedom (reported as `df` for the GJRM engine). If `df` is close to
+degrees of freedom (reported as `df`). If `df` is close to
 `k - 1` for many pairs, increase `k`. If GJRM fails to converge, `nc_fit()`
 retries with larger `infl_fac` values; check `fit$converged` and
 `fit$infl_fac`.

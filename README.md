@@ -136,14 +136,11 @@ co-expression networks and ranked ligand-receptor pairs.
 
 ![](man/figures/overview.png)
 
-### Two estimation engines
+### Estimation
 
-`nc_fit(engine = "native")` uses NicheCorr's
-own implementation of the joint penalized likelihood. The genome-wide
+`nc_fit()` fits the full model with GJRM (Marra and Radice). The genome-wide
 screen (`nc_screen()`) is NicheCorr's own closed-form method and does not use
-either. See `vignette("model", package = "NicheCorr")`.
-
-`nc_fit(engine = "gjrm")` fits with GJRM (Marra and Radice).
+GJRM. See `vignette("model", package = "NicheCorr")`.
 
 ## Learning to use NicheCorr
 
@@ -168,7 +165,7 @@ The following vignettes explain the main functionalities.
 
 **Model, parameters and simulations**
 
-- [The NicheCorr model and its estimation engines](vignettes/model.Rmd):
+- [The NicheCorr model and its estimation](vignettes/model.Rmd):
   `vignette("model", package = "NicheCorr")`
 - [Selecting tuning parameters: bandwidth, MEMs, basis size, bins](vignettes/parameter_selection.Rmd):
   `vignette("parameter_selection", package = "NicheCorr")`

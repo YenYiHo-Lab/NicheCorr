@@ -23,7 +23,7 @@ reference:
 - title: Spatial adjustment
   contents: [nc_mem, nc_select_mem, plot_mem_maps]
 - title: Model fitting and inference
-  contents: [nc_fit, nc_fit_pairs, nc_adjust, nc_rho_curve, nc_group_divergence, ncj_control, ncj_cv]
+  contents: [nc_fit, nc_fit_pairs, nc_adjust, nc_rho_curve, nc_group_divergence]
 - title: Genome-wide screen
   contents: [nc_screen, nc_screen_curve]
 - title: Networks and ligand-receptor analysis

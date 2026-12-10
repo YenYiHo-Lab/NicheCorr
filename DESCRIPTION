@@ -21,6 +21,7 @@ License: GPL (>= 3)
 Encoding: UTF-8
 Depends: R (>= 4.1.0)
 Imports:
+    GJRM (>= 0.2-6),
     Rcpp (>= 1.0.0),
     mgcv,
     Matrix,
@@ -30,7 +31,6 @@ Imports:
     parallel
 LinkingTo: Rcpp
 Suggests:
-    GJRM (>= 0.2-6),
     RSpectra,
     RANN,
     igraph,

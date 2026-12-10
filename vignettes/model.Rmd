@@ -1,8 +1,8 @@
 ---
-title: "The NicheCorr model and its estimation engines"
+title: "The NicheCorr model and its estimation"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{The NicheCorr model and its estimation engines}
+  %\VignetteIndexEntry{The NicheCorr model and its estimation}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -32,47 +32,23 @@ $\Pr(c^-_{i,1} < Z_1 \le c^+_{i,1}, c^-_{i,2} < Z_2 \le c^+_{i,2};\rho_i)$, with
 $c^\pm$ the normal quantiles of the NB distribution function at $y$ and
 $y - 1$.
 
-## Engines
+## Estimation
 
-`nc_fit()` builds this model from the covariate, groups and MEMs, and hands
-estimation to one of two engines. Everything around estimation (covariates,
-MEMs, the model specification, tests, curves, divergence, networks,
-ligand-receptor scoring, the screen, simulation) is NicheCorr code.
+`nc_fit()` builds this model from the covariate, groups and MEMs and fits it
+with GJRM (Marra and Radice): penalized likelihood with trust-region
+optimization, automatic smoothing-parameter selection, and a chi-square test
+of the smooth term on its effective degrees of freedom. GJRM is the routine
+the manuscript's results were produced with. Everything around estimation
+(covariates, MEMs, the model specification, tests, curves, divergence,
+networks, ligand-receptor scoring, the screen, simulation) is NicheCorr code.
 
-| | `engine = "gjrm"` (default) | `engine = "native"` |
-|---|---|---|
-| Estimation | GJRM (Marra and Radice), penalized likelihood with trust-region optimization | NicheCorr joint penalized likelihood; exact rectangle probabilities by adaptive Gauss-Legendre quadrature in log space (C++, OpenMP) |
-| Smoothing parameters | selected automatically | fixed `lambda`, or chosen in advance by `ncj_cv()` (held-out joint likelihood) |
-| Test of $H_0$ | chi-square test of the smooth term on its effective degrees of freedom | parametric bootstrap from the fitted null (`B` replicates) |
-| Speed (600 cells, one pair) | seconds | tens of seconds per fit; the bootstrap multiplies this by $2(B+1)$ |
-| Used in the manuscript for | all data analyses and the simulation comparisons | the full-model timing reference for the screen |
-
-The GJRM engine is the default because it is the routine the manuscript's
-results were produced with and because its smoothing-parameter selection and
-chi-square tests make per-pair inference cheap. The native engine has no
-dependency on GJRM, uses the exact discrete likelihood, and gives a
-bootstrap test that does not rely on the chi-square approximation. To compare
-them on your data:
-
-```{r compare, eval = FALSE}
+```{r fit, eval = FALSE}
 library(NicheCorr)
 s <- nc_simulate_pair(x = seq(0, 1, length.out = 1000), shape = "sine", amp = 0.5,
                       mean = "constant", mu_constant = 6, seed = 1)
-f_g <- nc_fit(s$y1, s$y2, s$x, engine = "gjrm")
-f_n <- nc_fit(s$y1, s$y2, s$x, engine = "native", lambda = 1)
+f <- nc_fit(s$y1, s$y2, s$x)
 xs <- c(0.1, 0.3, 0.5, 0.7, 0.9)
-cbind(truth = 0.5 * sin(2 * pi * xs),
-      gjrm = nc_rho_curve(f_g, x = xs)$rho,
-      native = nc_rho_curve(f_n, x = xs)$rho)
-```
-
-For the native engine, choose `lambda` before testing, on data that are not
-the pairs being tested (for example a few pilot pairs or a held-out section):
-
-```{r cv, eval = FALSE}
-st <- NicheCorr:::ncj_setup(s$x, k = 8)
-folds <- sample(rep(1:5, length.out = length(s$x)))   # use spatial blocks for real data
-ncj_cv(s$y1, s$y2, st, lambda_grid = list(0.1, 0.3, 1, 3, 10), folds = folds)$lambda
+cbind(truth = 0.5 * sin(2 * pi * xs), fitted = nc_rho_curve(f, x = xs)$rho)
 ```
 
 ## Tests

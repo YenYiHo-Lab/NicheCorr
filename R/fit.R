@@ -29,7 +29,9 @@
 #' copula correlation and both marginal means are smooth functions of a
 #' cell-level covariate \eqn{x_i} (effective niche or third-gene expression),
 #' optionally with Moran eigenvector maps (MEMs) as linear covariates and
-#' group-specific deviation smooths (manuscript Eqs. 8-13):
+#' group-specific deviation smooths (manuscript Eqs. 8-13). The model is
+#' estimated with \code{GJRM::gjrm()}, with automatic smoothing-parameter
+#' selection and chi-square tests on effective degrees of freedom:
 #' \deqn{\operatorname{arctanh}\rho_i = \beta_\rho + \sum_{q\ge 2}\beta_{\rho,q}
 #'  1(\gamma_i=q) + s_{\rho,1}(x_i) + \sum_{q \ge 2}\xi_q(x_i)1(\gamma_i=q) +
 #'  \mathbf m_i^\top\psi_\rho,}
@@ -43,63 +45,40 @@
 #'   correlation trajectories (the first factor level is the reference).
 #' @param mem Optional matrix of MEMs (\code{\link{nc_mem}}), entered as linear
 #'   terms in all three predictors.
-#' @param engine \code{"gjrm"} (default; the estimation routine used in the
-#'   manuscript, with automatic smoothing-parameter selection and chi-square
-#'   tests on effective degrees of freedom) or \code{"native"} (NicheCorr's own
-#'   joint penalized likelihood with exact discrete rectangle probabilities; a
-#'   fixed or cross-validated penalty and a parametric-bootstrap test).
 #' @param k Spline basis dimension (manuscript: 8).
 #' @param bs Spline basis: \code{"tp"} (thin plate) or \code{"cr"}.
 #' @param null_model Also fit the constant-correlation (or common-trajectory)
-#'   null model and report \eqn{\Delta}AIC (GJRM engine) or the
-#'   log-likelihood ratio (native engine).
+#'   null model and report \eqn{\Delta}AIC.
 #' @param genes Optional names of the two genes, stored for reporting.
-#' @param infl_fac GJRM engine: sequence of \code{infl.fac} values tried in
+#' @param infl_fac Sequence of \code{infl.fac} values tried in
 #'   turn until the fit converges (GJRM's smoothing-parameter inflation factor).
-#' @param gjrm_args GJRM engine: further arguments passed to
+#' @param gjrm_args Further arguments passed to
 #'   \code{GJRM::gjrm()}.
-#' @param lambda Native engine: penalty multiplier(s), see Details.
-#' @param B Native engine: parametric-bootstrap replicates for the test
-#'   (0 skips the test). Each replicate needs two joint fits.
-#' @param offset Native engine: optional log library-size offset.
-#' @param control Native engine: \code{ncj_control()} settings.
 #' @return An object of class \code{nc_fit}.
 #' @details
 #' \strong{Test.} With one group the null hypothesis is that the correlation is
 #' constant in \eqn{x} (\eqn{s_\rho \equiv 0}); with groups it is that each
 #' non-reference group shares the reference trajectory (\eqn{\xi_q \equiv 0}).
-#' The GJRM engine reports the chi-square statistic of the corresponding smooth
+#' The reported test is the chi-square statistic of the corresponding smooth
 #' term(s) of the correlation equation; with more than one non-reference group
 #' the term with the smallest p-value is reported and all terms are kept in
 #' \code{$terms}.
-#'
-#' \strong{Native engine penalty.} \code{lambda} multiplies each smooth penalty
-#' (one value, or \code{c(mu1 = , mu2 = , rho = )}). Choose it in advance, for
-#' example with \code{ncj_cv()} on independent data; a penalty chosen on the
-#' tested data invalidates the bootstrap test.
 #' @examples
 #' \donttest{
 #' sim <- nc_simulate_pair(x = seq(0, 1, length.out = 600), shape = "sine",
 #'                         amp = 0.5, mean = "constant", mu_constant = 5, seed = 3)
 #' if (requireNamespace("GJRM", quietly = TRUE)) {
-#'   fit <- nc_fit(sim$y1, sim$y2, sim$x)            # GJRM engine
+#'   fit <- nc_fit(sim$y1, sim$y2, sim$x)
 #'   fit
 #'   head(nc_rho_curve(fit))
 #' }
-#' fit_native <- nc_fit(sim$y1, sim$y2, sim$x, engine = "native")
-#' fit_native
 #' }
 #' @export
-nc_fit <- function(y1, y2, x, group = NULL, mem = NULL,
-                   engine = c("gjrm", "native"), k = 8L, bs = "tp",
+nc_fit <- function(y1, y2, x, group = NULL, mem = NULL, k = 8L, bs = "tp",
                    null_model = TRUE, genes = c("gene1", "gene2"),
-                   infl_fac = c(1, 2, 3, 4), gjrm_args = list(),
-                   lambda = 1, B = 0L, offset = NULL, control = ncj_control()) {
-  engine <- match.arg(engine)
+                   infl_fac = c(1, 2, 3, 4), gjrm_args = list()) {
   d <- .nc_prepare(y1, y2, x, group, mem)
-  fit <- switch(engine,
-    gjrm = .fit_gjrm(d, k, bs, null_model, infl_fac, gjrm_args),
-    native = .fit_native(d, k, bs, null_model, lambda, B, offset, control))
+  fit <- .fit_gjrm(d, k, bs, null_model, infl_fac, gjrm_args)
   fit$genes <- genes
   fit$data <- d
   fit$k <- k; fit$bs <- bs
@@ -108,7 +87,7 @@ nc_fit <- function(y1, y2, x, group = NULL, mem = NULL,
   fit
 }
 
-## ---- GJRM engine ---------------------------------------------------------------
+## ---- GJRM fit ------------------------------------------------------------------
 
 .gjrm_formulas <- function(grouped, mem_names, k, bs, null = FALSE) {
   sm <- sprintf("s(x, k = %d, bs = '%s')", k, bs)
@@ -124,7 +103,7 @@ nc_fit <- function(y1, y2, x, group = NULL, mem = NULL,
 
 .gjrm_once <- function(eq, dat, infl_fac, gjrm_args) {
   if (!requireNamespace("GJRM", quietly = TRUE))
-    stop("engine = 'gjrm' needs the GJRM package: install.packages('GJRM')")
+    stop("nc_fit() needs the GJRM package: install.packages('GJRM')")
   args <- c(list(formula = eq, data = dat, copula = "N", model = "B",
                  margins = c("NBI", "NBI")), gjrm_args)
   if ("gamlssfit" %in% names(formals(GJRM::gjrm)) && is.null(args$gamlssfit))
@@ -162,7 +141,7 @@ nc_fit <- function(y1, y2, x, group = NULL, mem = NULL,
   best <- which.min(terms[, 4])
   test <- data.frame(statistic = terms[best, 3], df = terms[best, 1],
                      p.value = terms[best, 4], term = rownames(terms)[best])
-  out <- list(engine = "gjrm", fit = full$obj, test = test, terms = terms,
+  out <- list(fit = full$obj, test = test, terms = terms,
               converged = full$converged, infl_fac = full$infl_fac,
               aic = stats::AIC(full$obj), loglik = as.numeric(stats::logLik(full$obj)),
               mem_names = mem_names, grouped = grouped)
@@ -175,35 +154,6 @@ nc_fit <- function(y1, y2, x, group = NULL, mem = NULL,
     }
   }
   out
-}
-
-## ---- Native engine -------------------------------------------------------------
-
-.fit_native <- function(d, k, bs, null_model, lambda, B, offset, control) {
-  st <- ncj_setup(d$x, mem = d$mem, group = d$group, k = k, bs = bs)
-  null_mode <- if (is.null(d$group)) "constant" else "group_shape"
-  o <- if (is.null(offset)) NULL else ncj_offsets(offset, d$n)
-  nfit <- NULL
-  if (null_model || B > 0)
-    nfit <- ncj_fit(d$y1, d$y2, st, lambda = lambda, rho_mode = null_mode,
-                    offset1 = o, offset2 = o, control = control)
-  full <- ncj_fit(d$y1, d$y2, st, lambda = lambda, rho_mode = "full",
-                  offset1 = o, offset2 = o,
-                  start = if (!is.null(nfit)) nfit$coefficients else NULL,
-                  control = control, hessian = TRUE)
-  lr <- if (!is.null(nfit)) max(0, 2 * (full$loglik - nfit$loglik)) else NA_real_
-  test <- data.frame(statistic = lr, df = NA_real_, p.value = NA_real_,
-                     term = if (is.null(d$group)) "s(x)" else "group deviation")
-  boot <- NULL
-  if (B > 0) {
-    boot <- ncj_test(d$y1, d$y2, st, lambda = lambda, null = null_mode, B = B,
-                     offset1 = o, offset2 = o, control = control)
-    test$statistic <- boot$statistic; test$p.value <- boot$p.value
-  }
-  list(engine = "native", fit = full, null_fit = nfit, setup = st, test = test,
-       converged = full$converged, loglik = full$loglik,
-       loglik_ratio = lr, bootstrap = boot,
-       mem_names = colnames(d$mem), grouped = !is.null(d$group))
 }
 
 ## ---- Curves and summaries -------------------------------------------------------
@@ -246,22 +196,14 @@ nc_rho_curve <- function(fit, x = NULL, group = NULL, n = 200L,
 
 .nc_predict_eta <- function(fit, xs, g) {
   d <- fit$data; m <- length(xs)
-  if (fit$engine == "gjrm") {
-    nd <- data.frame(x = xs)
-    if (!is.null(d$group)) {
-      nd$group <- factor(rep(g, m), levels = levels(d$group))
-      nd$ogroup <- factor(rep(g, m), levels = levels(d$group), ordered = TRUE)
-    }
-    if (!is.null(d$mem)) for (cn in colnames(d$mem)) nd[[cn]] <- mean(d$mem[, cn])
-    p <- stats::predict(fit$fit, eq = 5, newdata = nd, type = "link", se.fit = TRUE)
-    return(list(eta = as.numeric(p$fit), se = as.numeric(p$se.fit)))
+  nd <- data.frame(x = xs)
+  if (!is.null(d$group)) {
+    nd$group <- factor(rep(g, m), levels = levels(d$group))
+    nd$ogroup <- factor(rep(g, m), levels = levels(d$group), ordered = TRUE)
   }
-  mem <- if (!is.null(d$mem)) matrix(colMeans(d$mem), m, ncol(d$mem), byrow = TRUE) else NULL
-  grp <- if (!is.null(d$group)) rep(g, m) else NULL
-  ok <- !is.null(fit$fit$covariance)
-  p <- ncj_predict(fit$fit, x = xs, mem = mem, group = grp,
-                   offset1 = rep(0, m), offset2 = rep(0, m), interval = ok && fit$fit$converged)
-  list(eta = p$eta_rho, se = if (is.null(p$eta_rho_se)) rep(NA_real_, m) else p$eta_rho_se)
+  if (!is.null(d$mem)) for (cn in colnames(d$mem)) nd[[cn]] <- mean(d$mem[, cn])
+  p <- stats::predict(fit$fit, eq = 5, newdata = nd, type = "link", se.fit = TRUE)
+  list(eta = as.numeric(p$fit), se = as.numeric(p$se.fit))
 }
 
 ## Range of the fitted correlation curve over the observed covariate (single
@@ -299,7 +241,7 @@ nc_group_divergence <- function(fit, n_grid = 1000L) {
 
 #' @export
 print.nc_fit <- function(x, ...) {
-  cat(sprintf("NicheCorr fit (%s engine): %s - %s, %d cells%s\n", x$engine,
+  cat(sprintf("NicheCorr fit: %s - %s, %d cells%s\n",
               x$genes[1], x$genes[2], x$data$n,
               if (is.null(x$data$group)) "" else
                 sprintf(", groups: %s", paste(levels(x$data$group), collapse = " / "))))
@@ -317,7 +259,7 @@ print.nc_fit <- function(x, ...) {
 
 #' @export
 summary.nc_fit <- function(object, ...) {
-  data.frame(gene1 = object$genes[1], gene2 = object$genes[2], engine = object$engine,
+  data.frame(gene1 = object$genes[1], gene2 = object$genes[2],
              n = object$data$n, statistic = object$test$statistic, df = object$test$df,
              p.value = object$test$p.value,
              delta_aic = if (is.null(object$delta_aic)) NA_real_ else object$delta_aic,
@@ -368,7 +310,7 @@ nc_fit_pairs <- function(counts, pairs = NULL, x, group = NULL, mem = NULL, ...,
   rows <- lapply(seq_along(fits), function(p) {
     f <- fits[[p]]
     if (is.character(f))
-      return(data.frame(gene1 = pairs$gene1[p], gene2 = pairs$gene2[p], engine = NA,
+      return(data.frame(gene1 = pairs$gene1[p], gene2 = pairs$gene2[p],
                         n = NA, statistic = NA, df = NA, p.value = NA, delta_aic = NA,
                         delta_rho = NA, converged = FALSE, error = f))
     s <- summary(f); s$error <- NA_character_

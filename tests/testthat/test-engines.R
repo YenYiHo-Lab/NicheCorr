@@ -39,17 +39,7 @@ test_that("binned permutation test returns a valid p-value", {
   expect_true(r$p.value > 0 && r$p.value <= 1)
 })
 
-test_that("native engine recovers a correlation curve", {
-  skip_on_cran()
-  s <- nc_simulate_pair(x = seq(0, 1, length.out = 600), shape = "linear", amp = 0.6,
-                        mean = "constant", mu_constant = 8, phi = c(0.3, 0.3), seed = 11)
-  f <- nc_fit(s$y1, s$y2, s$x, engine = "native")
-  cr <- nc_rho_curve(f, x = c(0.1, 0.5, 0.9))
-  expect_equal(cr$rho, 0.6 * (2 * c(0.1, 0.5, 0.9) - 1), tolerance = 0.2)
-  expect_gt(f$loglik_ratio, 10)
-})
-
-test_that("GJRM engine fits single and grouped models", {
+test_that("nc_fit (GJRM) fits single and grouped models", {
   skip_if_not_installed("GJRM")
   skip_on_cran()
   set.seed(4)
@@ -57,7 +47,7 @@ test_that("GJRM engine fits single and grouped models", {
   g <- factor(rep(c("ref", "alt"), 400), levels = c("ref", "alt"))
   s <- nc_simulate_pair(x = x, shape = function(z) ifelse(g == "alt", 0.6 * (2 * z - 1), 0),
                         mean = "constant", mu_constant = 8, phi = c(0.3, 0.3))
-  f <- nc_fit(s$y1, s$y2, x, group = g, engine = "gjrm")
+  f <- nc_fit(s$y1, s$y2, x, group = g)
   expect_s3_class(f, "nc_fit")
   expect_lt(f$test$p.value, 0.01)
   dv <- nc_group_divergence(f)

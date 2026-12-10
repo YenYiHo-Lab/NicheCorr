@@ -27,12 +27,10 @@ Typical workflow:
     \code{\link{nc_ligand_activity}}, plotting functions \code{plot_*}.
 }
 
-Two engines fit the full model. \code{engine = "native"} is the package's own
-implementation of the joint penalized likelihood with exact discrete
-rectangle probabilities (compiled C++). \code{engine = "gjrm"} delegates
-estimation to the GJRM package (Marra and Radice), which was used for the
-analyses in the NicheCorr manuscript; it gives chi-square tests for smooth
-terms based on effective degrees of freedom.
+The full model is fitted with the GJRM package (Marra and Radice), which was
+used for the analyses in the NicheCorr manuscript; it selects smoothing
+parameters automatically and gives chi-square tests for smooth terms based on
+effective degrees of freedom.
 }
 \seealso{
 Useful links:

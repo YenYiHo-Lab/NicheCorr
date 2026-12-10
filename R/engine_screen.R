@@ -34,7 +34,7 @@
 ##   - Two-stage: margins are estimated once and treated as fixed.
 ##   - Cells are assumed independent. No MEM covariates, single group only.
 ##   - It is a test plus a first-order rho0. Report fitted curves from the joint
-##     model (ncj_fit), not from this screen.
+##     model (nc_fit), not from this screen.
 ## =============================================================================
 
 ## Basis for the dependence alternative: the setup's centred niche spline.
@@ -181,7 +181,7 @@ ncj_screen <- function(counts, pairs, setup, lambda = 1, offset = NULL,
 ##
 ##  This is a FIRST-ORDER estimate of rho(x): accurate for moderate |rho|,
 ##  slightly biased at high |rho| (see the Mehler expansion). Report curves for
-##  significant pairs from the joint fit (ncj_fit).
+##  significant pairs from the joint fit (nc_fit).
 
 ncj_screen_curve_design <- function(setup) {
   if (length(setup$levels) > 1L || ncol(setup$mem))
